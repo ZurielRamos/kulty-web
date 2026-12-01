@@ -10,9 +10,9 @@ interface Props {
   ogImage?: string;
 }
 
-const { title, description = 'Kulty Shop - Cuadros y arte para tu hogar', ogImage } = Astro.props;
+const { title, description = 'Arteka - Cuadros y arte para tu hogar', ogImage } = Astro.props;
 
-let store = { logo: '', phone: '', instagram: '', facebook: '', tiktok: '' };
+let store = { phone: '', instagram: '', facebook: '', tiktok: '' };
 try {
   const res = await fetch(`${API_URL}/api/store`);
   if (res.ok) {
@@ -33,15 +33,15 @@ try {
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
-    {(ogImage || store.logo) && <meta property="og:image" content={ogImage || store.logo} />}
+    {ogImage && <meta property="og:image" content={ogImage} />}
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    {(ogImage || store.logo) && <meta name="twitter:image" content={ogImage || store.logo} />}
+    {ogImage && <meta name="twitter:image" content={ogImage} />}
 
-    <link rel="icon" type="image/svg+xml" href={store.logo || "/favicon.svg"} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
     <ClientRouter />
   </head>
