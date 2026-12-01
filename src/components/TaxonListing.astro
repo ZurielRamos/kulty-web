@@ -1,0 +1,107 @@
+---
+/** Página de listado de una categoría o estilo. La carga de datos la hace la página. */
+import Layout from '@/layouts/Layout.astro';
+import ProductGrid from '@/components/ProductGrid';
+import { SITE_NAME, truncate } from '@/lib/seo';
+import { CATEGORIES, STYLES, taxonPath, type Taxon } from '@/lib/taxonomy';
+import { breadcrumb, itemList } from '@/lib/schema';
+import { cld, mainImage } from '@/lib/images';
+import type { PaginatedResponse } from '@/types';
+
+interface Props {
+  taxon: Taxon;
+  listing: PaginatedResponse;
+  page: number;
+  counts: Map<Taxon, number>;
+}
+const { taxon, listing, page, counts } = Astro.props;
+const origin = Astro.site?.origin ?? Astro.url.origin;
+const path = taxonPath(taxon);
+const pageUrl = `${origin}${path}`;
+
+const title = page > 1 ? `${taxon.name}, página ${page} | ${SITE_NAME}` : `${taxon.name} | ${SITE_NAME}`;
+const description = truncate(`${taxon.intro} Encuéntralos en varios tamaños en ${SITE_NAME}.`);
+// Sin productos la página no aporta nada a los buscadores
+const noindex = listing.total === 0;
+
+const siblings = (taxon.kind === 'category' ? CATEGORIES : STYLES).filter(
+  (t) => t !== taxon && (counts.get(t) ?? 0) > 0,
+);
+const other = (taxon.kind === 'category' ? STYLES : CATEGORIES).filter((t) => (counts.get(t) ?? 0) > 0);
+
+const collection = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: taxon.name,
+  description,
+  url: pageUrl,
+  isPartOf: { '@id': `${origin}/#website` },
+};
+const crumbs = breadcrumb([
+  { name: 'Inicio', url: `${origin}/` },
+  { name: taxon.name, url: pageUrl },
+]);
+---
+<Layout
+  title={title}
+  description={description}
+  ogImage={listing.data[0] ? cld(mainImage(listing.data[0].gallery), 1200) : undefined}
+  ogImageAlt={taxon.name}
+  canonicalPath={page > 1 ? `${path}?page=${page}` : path}
+  noindex={noindex}
+  schema={[collection, crumbs, itemList(origin, listing.data, (page - 1) * listing.limit)]}
+>
+  {page > 1 && <link slot="head" rel="prev" href={page === 2 ? path : `${path}?page=${page - 1}`} />}
+  {page < listing.totalPages && <link slot="head" rel="next" href={`${path}?page=${page + 1}`} />}
+  <main class="pt-4">
+    <nav aria-label="Ruta" class="px-3 text-xs text-gray-500">
+      <a href="/" class="hover:text-gray-900">Inicio</a>
+      <span class="mx-1">/</span>
+      <span class="text-gray-700">{taxon.name}</span>
+    </nav>
+    <header class="px-3 mt-2 mb-5 max-w-3xl">
+      <h1 class="text-2xl md:text-3xl font-bold text-gray-900">{taxon.name}</h1>
+      <p class="mt-2 text-sm md:text-base text-gray-600">{taxon.intro}</p>
+      {listing.total > 0 && <p class="mt-1 text-xs text-gray-400">{listing.total} {listing.total === 1 ? 'cuadro' : 'cuadros'}</p>}
+    </header>
+
+    <ProductGrid
+      client:load
+      initialProducts={listing.data}
+      initialPage={page}
+      totalPages={listing.totalPages}
+      category={taxon.kind === 'category' ? taxon.value : undefined}
+      style={taxon.kind === 'style' ? taxon.value : undefined}
+      basePath={path}
+    />
+
+    {(siblings.length > 0 || other.length > 0) && (
+      <section class="px-3 mt-10 mb-8 space-y-5">
+        {siblings.length > 0 && (
+          <div>
+            <h2 class="text-base font-semibold text-gray-900 mb-2">
+              {taxon.kind === 'category' ? 'Otras categorías' : 'Otros estilos'}
+            </h2>
+            <ul class="flex flex-wrap gap-2">
+              {siblings.map((t) => (
+                <li><a href={taxonPath(t)} class="block rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-900">{t.name}</a></li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {other.length > 0 && (
+          <div>
+            <h2 class="text-base font-semibold text-gray-900 mb-2">
+              {taxon.kind === 'category' ? 'Explora por estilo' : 'Explora por categoría'}
+            </h2>
+            <ul class="flex flex-wrap gap-2">
+              {other.map((t) => (
+                <li><a href={taxonPath(t)} class="block rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-900">{t.name}</a></li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+    )}
+  </main>
+</Layout>

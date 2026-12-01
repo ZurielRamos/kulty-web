@@ -2,8 +2,21 @@ import { useState, useEffect } from 'react';
 import HeroSection from './HeroSection';
 import ProductGrid from './ProductGrid';
 import SearchResults from './SearchResults';
+import type { Product } from '../types';
 
-export default function HomePage() {
+export interface CategoryLink {
+  name: string;
+  href: string;
+}
+
+interface Props {
+  initialProducts: Product[];
+  initialPage: number;
+  totalPages: number;
+  categoryLinks: CategoryLink[];
+}
+
+export default function HomePage({ initialProducts, initialPage, totalPages, categoryLinks }: Props) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
 
@@ -90,10 +103,32 @@ export default function HomePage() {
         <SearchResults query={activeSearch} onClear={handleClear} />
       ) : (
         <>
+          {categoryLinks.length > 0 && (
+            <nav aria-label="Categorías" className="px-3 mb-6">
+              <h2 className="text-lg font-semibold text-gray-900 mb-3">Explora por categoría</h2>
+              <ul className="flex flex-wrap gap-2">
+                {categoryLinks.map((c) => (
+                  <li key={c.href}>
+                    <a
+                      href={c.href}
+                      className="block px-3 py-1.5 bg-white border border-gray-200 hover:border-gray-900 rounded-lg text-sm text-gray-700 transition-colors"
+                    >
+                      {c.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
           <div className="px-3">
             <h2 className="text-lg font-semibold text-gray-900 mb-3">Inspiración del día</h2>
           </div>
-          <ProductGrid />
+          <ProductGrid
+            initialProducts={initialProducts}
+            initialPage={initialPage}
+            totalPages={totalPages}
+            basePath="/"
+          />
         </>
       )}
     </>

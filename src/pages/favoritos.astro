@@ -1,9 +1,9 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import FavoritesPage from '@/components/FavoritesPage';
+import { SITE_NAME } from '@/lib/seo';
 ---
-
-<Layout title="Mis Favoritos | Arteka">
+<Layout title={`Mis favoritos | ${SITE_NAME}`} description="Los cuadros que guardaste como favoritos." noindex>
   <main>
     <FavoritesPage client:load />
   </main>

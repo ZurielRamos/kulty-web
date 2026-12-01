@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { API_URL } from '../config';
 import type { Product } from '../types';
+import { productAlt, productPath } from '../lib/seo';
+import { cld, cldSrcSet, mainImage } from '../lib/images';
 
 interface BentoItem {
   gridClasses: string;
@@ -166,19 +168,20 @@ export default function SearchResults({ query, onClear }: Props) {
         >
           {results.map((product, index) => {
             const item = BENTO_PATTERN[index % BENTO_PATTERN.length];
-            const image = product.gallery[1] || product.gallery[0];
-            const slug = product.title.replace(/\s+/g, '_') + '-' + product.id;
+            const image = mainImage(product.gallery);
 
             return (
               <a
                 key={product.id}
-                href={`/cuadro/${slug}`}
+                href={productPath(product)}
                 data-astro-reload
                 className={`group relative block rounded-xl overflow-hidden ${item.gridClasses}`}
               >
                 <img
-                  src={image}
-                  alt={product.title}
+                  src={cld(image, 480)}
+                srcSet={cldSrcSet(image, 960)}
+                sizes="(min-width: 768px) 25vw, 50vw"
+                  alt={productAlt(product)}
                   loading="lazy"
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                   style={{ viewTransitionName: `product-${product.id}` }}

@@ -5,6 +5,8 @@ import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  // Dominio público para canonical, og:url y sitemap. Si no se define, se usa el host de la petición.
+  site: /** @type {any} */ (globalThis).process?.env?.SITE_URL || undefined,
   output: 'server',
   adapter: vercel(),
   integrations: [react()],

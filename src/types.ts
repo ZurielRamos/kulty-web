@@ -8,6 +8,7 @@ export interface Product {
   gallery: string[];
   mockup: string | null;
   embeddingText: string | null;
+  altText?: string | null;
   createdAt: string;
 }
 

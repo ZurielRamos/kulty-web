@@ -1,0 +1,21 @@
+---
+import TaxonListing from '@/components/TaxonListing.astro';
+import { findStyle } from '@/lib/taxonomy';
+import { fetchProductsPage, fetchTaxonCounts, parsePage } from '@/lib/api';
+import type { PaginatedResponse } from '@/types';
+
+const taxon = findStyle(Astro.params.estilo);
+const page = parsePage(Astro.url);
+if (!taxon || page === null) return Astro.rewrite('/404');
+
+let listing: PaginatedResponse;
+try {
+  listing = await fetchProductsPage(page, { style: taxon.value });
+} catch (e) {
+  console.error('Error cargando productos:', e);
+  return new Response('Servicio no disponible temporalmente', { status: 503, headers: { 'Retry-After': '120' } });
+}
+if (page > 1 && page > listing.totalPages) return Astro.rewrite('/404');
+const counts = await fetchTaxonCounts();
+---
+<TaxonListing taxon={taxon} listing={listing} page={page} counts={counts} />

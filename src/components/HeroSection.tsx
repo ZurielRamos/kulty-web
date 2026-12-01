@@ -40,8 +40,14 @@ export default function HeroSection({ searchValue, onSearchChange, onSearch }: P
       {/* Imagen de fondo */}
       <div className="absolute inset-0 -z-10 rounded-2xl overflow-hidden">
         <img
-          src="/hero-bg.webp"
+          src="/hero-bg-1024.webp"
+          srcSet="/hero-bg-640.webp 640w, /hero-bg-1024.webp 1024w, /hero-bg-1440.webp 1440w, /hero-bg.webp 1920w"
+          sizes="100vw"
           alt=""
+          width={1920}
+          height={1152}
+          fetchPriority="high"
+          decoding="async"
           className="w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-white/50" />

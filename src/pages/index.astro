@@ -1,10 +1,62 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import HomePage from '@/components/HomePage';
----
+import { SITE_NAME, DEFAULT_TITLE, DEFAULT_DESCRIPTION } from '@/lib/seo';
+import { fetchProductsPage, fetchTaxonCounts, parsePage } from '@/lib/api';
+import { CATEGORIES, taxonPath } from '@/lib/taxonomy';
+import { itemList } from '@/lib/schema';
+import type { PaginatedResponse } from '@/types';
 
-<Layout title="Lienzos y Sueños | Arteka">
+const page = parsePage(Astro.url);
+if (page === null) return Astro.rewrite('/404');
+
+let listing: PaginatedResponse;
+try {
+  listing = await fetchProductsPage(page);
+} catch (e) {
+  console.error('Error cargando productos:', e);
+  return new Response('Servicio no disponible temporalmente', { status: 503, headers: { 'Retry-After': '120' } });
+}
+if (page > 1 && page > listing.totalPages) return Astro.rewrite('/404');
+
+const counts = await fetchTaxonCounts();
+const categoryLinks = CATEGORIES.filter((c) => (counts.get(c) ?? 0) > 0).map((c) => ({
+  name: c.name,
+  href: taxonPath(c),
+}));
+
+const origin = Astro.site?.origin ?? Astro.url.origin;
+const website = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  '@id': `${origin}/#website`,
+  name: SITE_NAME,
+  url: `${origin}/`,
+  description: DEFAULT_DESCRIPTION,
+  inLanguage: 'es-CO',
+  publisher: { '@id': `${origin}/#organization` },
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: { '@type': 'EntryPoint', urlTemplate: `${origin}/?q={search_term_string}` },
+    'query-input': 'required name=search_term_string',
+  },
+};
+const title = page > 1 ? `Cuadros decorativos, página ${page} | ${SITE_NAME}` : DEFAULT_TITLE;
+---
+<Layout
+  title={title}
+  canonicalPath={page > 1 ? `/?page=${page}` : '/'}
+  schema={[website, itemList(origin, listing.data, (page - 1) * listing.limit)]}
+>
+  {page > 1 && <link slot="head" rel="prev" href={page === 2 ? '/' : `/?page=${page - 1}`} />}
+  {page < listing.totalPages && <link slot="head" rel="next" href={`/?page=${page + 1}`} />}
   <main>
-    <HomePage client:load />
+    <HomePage
+      client:load
+      initialProducts={listing.data}
+      initialPage={page}
+      totalPages={listing.totalPages}
+      categoryLinks={categoryLinks}
+    />
   </main>
 </Layout>

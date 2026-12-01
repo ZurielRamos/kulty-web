@@ -3,46 +3,116 @@ import { ClientRouter } from 'astro:transitions';
 import Sidebar from '../components/Sidebar.astro';
 import BottomNav from '../components/BottomNav.astro';
 import { API_URL } from '../config';
-
+import { fetchStore } from '../lib/api';
+import {
+  SITE_NAME,
+  DEFAULT_TITLE,
+  DEFAULT_DESCRIPTION,
+  DEFAULT_OG_IMAGE,
+  LOGO_PNG,
+  LOCALE,
+  jsonLd,
+} from '../lib/seo';
 interface Props {
-  title: string;
+  title?: string;
   description?: string;
   ogImage?: string;
+  ogImageAlt?: string;
+  ogType?: 'website' | 'product';
+  /** Ruta canónica (ej. "/cuadro/Mar_azul-12"). Por defecto, la ruta actual sin query. */
+  canonicalPath?: string;
+  noindex?: boolean;
+  /** Schemas JSON-LD adicionales de la página. */
+  schema?: Record<string, unknown>[];
 }
-
-const { title, description = 'Arteka - Cuadros y arte para tu hogar', ogImage } = Astro.props;
-
-let store = { phone: '', instagram: '', facebook: '', tiktok: '' };
-try {
-  const res = await fetch(`${API_URL}/api/store`);
-  if (res.ok) {
-    store = await res.json();
-  }
-} catch (e) {}
+const {
+  title = DEFAULT_TITLE,
+  description = DEFAULT_DESCRIPTION,
+  ogImage,
+  ogImageAlt,
+  ogType = 'website',
+  canonicalPath,
+  noindex = false,
+  schema = [],
+} = Astro.props;
+const store = await fetchStore();
+const googleVerification = import.meta.env.PUBLIC_GOOGLE_SITE_VERIFICATION;
+const apiOrigin = (() => {
+  try { return new URL(API_URL).origin; } catch { return null; }
+})();
+const origin = Astro.site?.origin ?? Astro.url.origin;
+const canonical = new URL(canonicalPath ?? Astro.url.pathname, origin).href;
+const image = new URL(ogImage || DEFAULT_OG_IMAGE, origin).href;
+const imageAlt = ogImageAlt || title;
+// Redes sociales: aceptan URL completa o @usuario
+const socialUrl = (value: string | undefined, base: string) => {
+  if (!value) return null;
+  const v = value.trim();
+  if (/^https?:\/\//.test(v)) return v;
+  return base + v.replace(/^@/, '');
+};
+const sameAs = [
+  socialUrl(store.instagram, 'https://www.instagram.com/'),
+  socialUrl(store.facebook, 'https://www.facebook.com/'),
+  socialUrl(store.tiktok, 'https://www.tiktok.com/@'),
+].filter(Boolean);
+const organization = {
+  '@context': 'https://schema.org',
+  '@type': 'OnlineStore',
+  '@id': `${origin}/#organization`,
+  name: SITE_NAME,
+  url: `${origin}/`,
+  logo: `${origin}${LOGO_PNG}`,
+  image: `${origin}${DEFAULT_OG_IMAGE}`,
+  address: { '@type': 'PostalAddress', addressLocality: 'Medellín', addressRegion: 'Antioquia', addressCountry: 'CO' },
+  areaServed: { '@type': 'Country', name: 'Colombia' },
+  description: DEFAULT_DESCRIPTION,
+  ...(sameAs.length && { sameAs }),
+  ...(store.phone && {
+    contactPoint: {
+      '@type': 'ContactPoint',
+      telephone: store.phone,
+      contactType: 'customer service',
+      availableLanguage: 'es',
+    },
+  }),
+};
 ---
-
 <!doctype html>
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="keywords" content="cuadros decorativos, arte para el hogar, lienzos, cuadros personalizados, decoración Colombia, arte en lienzo" />
-
+    <link rel="canonical" href={canonical} />
+    <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large'} />
+    <meta name="theme-color" content="#111827" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
+    {apiOrigin && apiOrigin !== origin && <link rel="preconnect" href={apiOrigin} crossorigin />}
+    {googleVerification && <meta name="google-site-verification" content={googleVerification} />}
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
     <!-- Open Graph -->
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:locale" content={LOCALE} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:url" content={canonical} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
-    {ogImage && <meta property="og:image" content={ogImage} />}
-
+    <meta property="og:image" content={image} />
+    <meta property="og:image:alt" content={imageAlt} />
+    <slot name="head" />
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    {ogImage && <meta name="twitter:image" content={ogImage} />}
-
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>{title}</title>
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={imageAlt} />
+    <!-- Datos estructurados -->
+    <script type="application/ld+json" set:html={jsonLd(organization)} />
+    {schema.map((s) => <script type="application/ld+json" set:html={jsonLd(s)} />)}
     <ClientRouter />
   </head>
   <body class="bg-gray-50 antialiased">
@@ -53,7 +123,6 @@ try {
     </div>
   </body>
 </html>
-
 <style is:global>
   @import "../styles/global.css";
 </style>

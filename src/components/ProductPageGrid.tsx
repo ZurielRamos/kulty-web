@@ -2,6 +2,9 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { API_URL } from '../config';
 import type { PaginatedResponse, Product } from '../types';
 import FavoriteButton from './FavoriteButton';
+import { PAGE_SIZE, productAlt, productPath, humanize } from '../lib/seo';
+import { cld, cldSrcSet, mainImage as pickMainImage } from '../lib/images';
+import { categoryByValue, styleByValue, taxonPath } from '../lib/taxonomy';
 
 interface BentoItem {
   gridClasses: string;
@@ -31,64 +34,34 @@ interface Props {
   product: Product;
   phone: string;
   prices: PriceItem[];
+  /** Relacionados renderizados en el servidor. */
+  initialRelated: Product[];
+  /** Tamaño preseleccionado (desde ?size=). */
+  initialSize?: string;
 }
 
-export default function ProductPageGrid({ product, phone, prices }: Props) {
-  const mainImage = product.gallery[1] || product.gallery[0];
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+export default function ProductPageGrid({ product, phone, prices, initialRelated, initialSize }: Props) {
+  const mainImage = pickMainImage(product.gallery);
+  const mainAlt = productAlt(product);
+  const categoryTaxon = categoryByValue(product.category);
+  const styleTaxon = styleByValue(product.style);
   const availableSizes = prices.length > 0 ? prices.map(p => p.size) : ['35x50', '50x70', '70x100', '100x140'];
-  const [selectedSize, setSelectedSize] = useState<string>(availableSizes[1] || availableSizes[0]);
+  const [selectedSize, setSelectedSize] = useState<string>(
+    initialSize && availableSizes.includes(initialSize) ? initialSize : availableSizes[1] || availableSizes[0],
+  );
 
   const selectedPrice = prices.find(p => p.size === selectedSize)?.price;
   const formattedPrice = selectedPrice
     ? new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(selectedPrice)
     : null;
 
-  const [items, setItems] = useState<Product[]>([]);
-  const [initialLoading, setInitialLoading] = useState(true);
-  const [hasMore, setHasMore] = useState(true);
+  const [items, setItems] = useState<Product[]>(initialRelated);
+  const initialLoading = false;
+  const [hasMore, setHasMore] = useState(initialRelated.length >= PAGE_SIZE);
   const [loading, setLoading] = useState(false);
   const pageRef = useRef(1);
   const loadingRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
-
-  // Carga inicial: búsqueda semántica con embeddingText
-  useEffect(() => {
-    const loadInitial = async () => {
-      const limit = isMobile ? 8 : 20;
-
-      try {
-        const res = await fetch(
-          `${API_URL}/api/products/similar/${product.id}?limit=${limit}&offset=0`,
-        );
-        if (res.ok) {
-          const data: Product[] = await res.json();
-          if (data.length > 0) {
-            setItems(data);
-            setInitialLoading(false);
-            return;
-          }
-        }
-
-        // Fallback: por categoría
-        const fallbackRes = await fetch(
-          `${API_URL}/api/products?category=${product.category}&page=1&limit=${limit}`,
-        );
-        if (fallbackRes.ok) {
-          const json: PaginatedResponse = await fallbackRes.json();
-          const filtered = json.data.filter((p) => p.id !== product.id);
-          setItems(filtered);
-          setHasMore(1 < json.totalPages);
-        }
-      } catch (err) {
-        console.error('Error fetching related:', err);
-      } finally {
-        setInitialLoading(false);
-      }
-    };
-
-    loadInitial();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Scroll infinito: cargar más con embeddings
   const itemsRef = useRef<Product[]>([]);
@@ -100,7 +73,7 @@ export default function ProductPageGrid({ product, phone, prices }: Props) {
     setLoading(true);
 
     const offset = itemsRef.current.length;
-    const limit = isMobile ? 8 : 20;
+    const limit = PAGE_SIZE;
 
     try {
       const res = await fetch(
@@ -122,7 +95,7 @@ export default function ProductPageGrid({ product, phone, prices }: Props) {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [product.id, isMobile]);
+  }, [product.id]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -151,8 +124,13 @@ export default function ProductPageGrid({ product, phone, prices }: Props) {
       <div className="md:hidden mb-3">
         <div className="rounded-2xl overflow-hidden relative">
           <img
-            src={mainImage}
-            alt={product.title}
+            src={cld(mainImage, 960)}
+            srcSet={cldSrcSet(mainImage)}
+            sizes="(min-width: 768px) 30vw, 100vw"
+            alt={mainAlt}
+            width={960}
+            height={1280}
+            fetchPriority="high"
             className="w-full aspect-[3/4] object-cover"
             style={{ viewTransitionName: `product-${product.id}` }}
           />
@@ -171,12 +149,8 @@ export default function ProductPageGrid({ product, phone, prices }: Props) {
           </div>
           {/* Chips flotantes sobre la imagen */}
           <div className="absolute bottom-3 left-3 flex gap-1.5">
-            <span className="px-2.5 py-1 text-xs font-medium bg-white/80 backdrop-blur-sm rounded-full text-gray-800 capitalize">
-              {product.category}
-            </span>
-            <span className="px-2.5 py-1 text-xs font-medium bg-white/80 backdrop-blur-sm rounded-full text-gray-800 capitalize">
-              {product.style.replace('_', ' ')}
-            </span>
+            <TaxonChip href={categoryTaxon && taxonPath(categoryTaxon)} label={humanize(product.category)} />
+            <TaxonChip href={styleTaxon && taxonPath(styleTaxon)} label={humanize(product.style)} />
           </div>
         </div>
         <div className="mt-3 space-y-3 px-1">
@@ -228,8 +202,13 @@ export default function ProductPageGrid({ product, phone, prices }: Props) {
         <div className="hidden md:flex col-span-3 row-span-2 2xl:row-span-3 rounded-2xl overflow-hidden">
           <div className="w-1/2 relative">
             <img
-              src={mainImage}
-              alt={product.title}
+              src={cld(mainImage, 960)}
+              srcSet={cldSrcSet(mainImage)}
+              sizes="(min-width: 768px) 30vw, 100vw"
+              alt={mainAlt}
+              width={960}
+              height={1280}
+              fetchPriority="high"
               className="absolute inset-0 w-full h-full object-cover"
               style={{ viewTransitionName: `product-${product.id}` }}
             />
@@ -246,7 +225,13 @@ export default function ProductPageGrid({ product, phone, prices }: Props) {
             <div>
               <h1 className="text-lg lg:text-2xl 2xl:text-3xl font-bold text-gray-900">Cuadro Decorativo {product.title}</h1>
               <p className="text-sm text-gray-500 mt-1 capitalize">
-                {product.category} · {product.style.replace('_', ' ')}
+                {categoryTaxon ? (
+                  <a href={taxonPath(categoryTaxon)} className="hover:text-gray-900 hover:underline underline-offset-2">{humanize(product.category)}</a>
+                ) : humanize(product.category)}
+                {' · '}
+                {styleTaxon ? (
+                  <a href={taxonPath(styleTaxon)} className="hover:text-gray-900 hover:underline underline-offset-2">{humanize(product.style)}</a>
+                ) : humanize(product.style)}
               </p>
               {product.description && (
                 <p className="text-sm text-gray-600 mt-3 line-clamp-4">
@@ -307,19 +292,22 @@ export default function ProductPageGrid({ product, phone, prices }: Props) {
         {!initialLoading &&
           items.map((item, index) => {
             const pattern = BENTO_PATTERN[index % BENTO_PATTERN.length];
-            const image = item.gallery[1] || item.gallery[0];
-            const slug = item.title.replace(/\s+/g, '_') + '-' + item.id;
-
+            const image = pickMainImage(item.gallery);
             return (
               <a
                 key={item.id}
-                href={`/cuadro/${slug}`}
+                href={productPath(item)}
                 className={`relative block rounded-xl overflow-hidden group ${pattern.gridClasses}`}
               >
                 <img
-                  src={image}
-                  alt={item.title}
+                  src={cld(image, 480)}
+                  srcSet={cldSrcSet(image, 960)}
+                  sizes="(min-width: 1024px) 20vw, (min-width: 768px) 25vw, 50vw"
+                  alt={productAlt(item)}
+                  width={480}
+                  height={640}
                   loading="lazy"
+                  decoding="async"
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                 />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300" />
@@ -348,4 +336,9 @@ export default function ProductPageGrid({ product, phone, prices }: Props) {
       )}
     </>
   );
+}
+
+function TaxonChip({ href, label }: { href?: string; label: string }) {
+  const className = 'px-2.5 py-1 text-xs font-medium bg-white/80 backdrop-blur-sm rounded-full text-gray-800 capitalize';
+  return href ? <a href={href} className={className}>{label}</a> : <span className={className}>{label}</span>;
 }

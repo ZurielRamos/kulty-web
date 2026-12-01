@@ -1,42 +1,80 @@
 ---
 import Layout from '@/layouts/Layout.astro';
-import { API_URL } from '@/config';
 import type { Product } from '@/types';
 import ProductPageGrid from '@/components/ProductPageGrid';
+import { SITE_NAME, CURRENCY, productAlt, productPath, productSlug, truncate, humanize } from '@/lib/seo';
+import { fetchProduct, fetchRelated, fetchStore } from '@/lib/api';
+import { cld, mainImage } from '@/lib/images';
+import { categoryByValue, taxonPath } from '@/lib/taxonomy';
+import { breadcrumb, productSchema, validPrices } from '@/lib/schema';
 
 const { slug } = Astro.params;
+const idPart = slug?.split('-').pop();
+if (!idPart || !/^\d+$/.test(idPart)) return Astro.rewrite('/404');
 
-const id = slug?.split('-').pop();
-
-if (!id || isNaN(Number(id))) {
-  return Astro.redirect('/404');
-}
-
-let product: Product | null = null;
-let store = { phone: '', prices: [] as { size: string; price: number }[] };
-
+let product: Product | null;
 try {
-  const [productRes, storeRes] = await Promise.all([
-    fetch(`${API_URL}/api/products/${id}`),
-    fetch(`${API_URL}/api/store`),
-  ]);
-  if (productRes.ok) product = await productRes.json();
-  if (storeRes.ok) store = await storeRes.json();
+  product = await fetchProduct(Number(idPart));
 } catch (e) {
-  console.error('Error fetching data:', e);
+  // La API falló: no decirle a Google que la página ya no existe
+  console.error('Error cargando producto:', e);
+  return new Response('Servicio no disponible temporalmente', { status: 503, headers: { 'Retry-After': '120' } });
+}
+if (!product) return Astro.rewrite('/404');
+
+// URL canónica: si el slug no coincide (formato viejo, título cambiado), redirigir 301
+if (slug !== productSlug(product)) {
+  return Astro.redirect(productPath(product) + Astro.url.search, 301);
 }
 
-if (!product) {
-  return Astro.redirect('/404');
-}
+const [store, related] = await Promise.all([fetchStore(), fetchRelated(product)]);
+const prices = store.prices || [];
+const valid = validPrices(prices);
 
-const title = product.title;
-const ogImage = product.gallery[1] || product.gallery[0];
+const origin = Astro.site?.origin ?? Astro.url.origin;
+const canonicalPath = productPath(product);
+const url = `${origin}${canonicalPath}`;
+const name = `Cuadro Decorativo ${product.title}`;
+const pageTitle = `${name} | ${SITE_NAME}`;
+const description = truncate(
+  product.description ||
+    `${name}, ${humanize(product.category)} estilo ${humanize(product.style)}. Disponible en varios tamaños en ${SITE_NAME}.`,
+);
+const category = categoryByValue(product.category);
+const crumbs = breadcrumb([
+  { name: 'Inicio', url: `${origin}/` },
+  ...(category ? [{ name: category.name, url: `${origin}${taxonPath(category)}` }] : []),
+  { name, url },
+]);
+const lowPrice = valid.length ? Math.min(...valid.map((p) => p.price)) : null;
 ---
-
-<Layout title={`Cuadro Decorativo ${title} | Arteka`} description={product.description} ogImage={ogImage}>
+<Layout
+  title={pageTitle}
+  description={description}
+  ogImage={cld(mainImage(product.gallery), 1200)}
+  ogImageAlt={productAlt(product)}
+  ogType="product"
+  canonicalPath={canonicalPath}
+  schema={[productSchema(origin, product, prices), crumbs]}
+>
+  {lowPrice !== null && (
+    <Fragment slot="head">
+      <meta property="product:price:amount" content={String(lowPrice)} />
+      <meta property="product:price:currency" content={CURRENCY} />
+      <meta property="product:availability" content="available for order" />
+      <meta property="product:condition" content="new" />
+      <meta property="product:brand" content={SITE_NAME} />
+      <meta property="product:retailer_item_id" content={String(product.id)} />
+    </Fragment>
+  )}
   <main class="p-3 lg:p-4">
-    <ProductPageGrid product={product} phone={store.phone || ''} prices={store.prices || []} client:load />
+    <ProductPageGrid
+      product={product}
+      phone={store.phone || ''}
+      prices={prices}
+      initialRelated={related}
+      initialSize={Astro.url.searchParams.get('size') ?? undefined}
+      client:load
+    />
   </main>
-</Layout>
 </Layout>
