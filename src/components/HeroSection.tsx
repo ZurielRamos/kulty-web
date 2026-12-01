@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useVoiceSearch } from '../hooks/useVoiceSearch';
 
 const PLACEHOLDER_TEXTS = [
   'algo colorido para mi sala...',
@@ -34,6 +35,13 @@ export default function HeroSection({ searchValue, onSearchChange, onSearch }: P
     }, 3000);
     return () => clearInterval(interval);
   }, []);
+  const voice = useVoiceSearch({
+    onInterim: onSearchChange,
+    onFinal: (text) => {
+      onSearchChange(text);
+      onSearch(text);
+    },
+  });
 
   return (
     <section className="relative mx-3 mt-3 mb-6 px-4 pt-12 pb-10 md:pt-16 md:pb-12 overflow-hidden rounded-2xl">
@@ -82,19 +90,32 @@ export default function HeroSection({ searchValue, onSearchChange, onSearch }: P
               placeholder={`Buscar '${PLACEHOLDER_TEXTS[placeholderIndex]}'`}
               className="flex-1 px-3 py-4 bg-transparent text-sm md:text-base text-gray-900 placeholder-gray-400 focus:outline-none"
             />
-            <button
-              className="mr-2 p-2 text-gray-400 hover:text-gray-600 transition-colors"
-              title="Búsqueda por voz"
-            >
+            {voice.supported && (
+              <button
+                type="button"
+                onClick={voice.toggle}
+                aria-pressed={voice.listening}
+                aria-label={voice.listening ? 'Detener búsqueda por voz' : 'Buscar por voz'}
+                title={voice.listening ? 'Detener' : 'Buscar por voz'}
+                className={`mr-2 p-2 rounded-full transition-colors ${
+                  voice.listening
+                    ? 'bg-red-50 text-red-500 animate-pulse'
+                    : 'text-gray-400 hover:text-gray-600'
+                }`}
+              >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
               </svg>
-            </button>
+              </button>
+            )}
           </div>
         </div>
 
+        <p className="mt-2 min-h-5 text-center text-xs text-gray-500" aria-live="polite">
+          {voice.listening ? 'Te escuchamos… describe el cuadro que buscas' : voice.error}
+        </p>
         {/* Chips */}
-        <div className="mt-4 overflow-x-auto scrollbar-hide">
+        <div className="mt-2 overflow-x-auto scrollbar-hide">
           <div className="flex gap-2 justify-center flex-wrap">
             {CHIPS.map((chip) => (
               <button
