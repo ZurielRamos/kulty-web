@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { API_URL } from '../config';
 import type { PaginatedResponse, Product } from '../types';
 import FavoriteButton from './FavoriteButton';
+import { trackProductEvent } from '../lib/insights';
 import { PAGE_SIZE, productAlt, productPath, humanize } from '../lib/seo';
 import { cld, cldSrcSet, mainImage as pickMainImage } from '../lib/images';
 import { categoryByValue, styleByValue, taxonPath } from '../lib/taxonomy';
@@ -62,6 +63,11 @@ export default function ProductPageGrid({ product, phone, prices, initialRelated
   const pageRef = useRef(1);
   const loadingRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  // Registrar la visita (una vez por carga de página)
+  useEffect(() => {
+    trackProductEvent(product.id, 'view');
+  }, [product.id]);
 
   // Scroll infinito: cargar más con embeddings
   const itemsRef = useRef<Product[]>([]);
@@ -181,6 +187,7 @@ export default function ProductPageGrid({ product, phone, prices, initialRelated
           )}
           <a
             href={whatsappUrl}
+            onClick={() => trackProductEvent(product.id, 'whatsapp')}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 w-full px-4 py-3 mt-4 mb-8 bg-[#25D366] text-white font-medium rounded-xl"
@@ -263,6 +270,7 @@ export default function ProductPageGrid({ product, phone, prices, initialRelated
               )}
               <a
                 href={whatsappUrl}
+            onClick={() => trackProductEvent(product.id, 'whatsapp')}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-center gap-2 w-full px-3 py-2.5 bg-[#25D366] text-white text-sm font-medium rounded-xl hover:bg-[#1fb855] transition-colors"

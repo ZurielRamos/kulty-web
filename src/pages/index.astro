@@ -2,7 +2,7 @@
 import Layout from '@/layouts/Layout.astro';
 import HomePage from '@/components/HomePage';
 import { SITE_NAME, DEFAULT_TITLE, DEFAULT_DESCRIPTION } from '@/lib/seo';
-import { fetchProductsPage, fetchTaxonCounts, parsePage } from '@/lib/api';
+import { fetchPopularQueries, fetchProductsPage, fetchTaxonCounts, fetchTrending, parsePage } from '@/lib/api';
 import { CATEGORIES, taxonPath } from '@/lib/taxonomy';
 import { itemList } from '@/lib/schema';
 import type { PaginatedResponse } from '@/types';
@@ -19,7 +19,11 @@ try {
 }
 if (page > 1 && page > listing.totalPages) return Astro.rewrite('/404');
 
-const counts = await fetchTaxonCounts();
+const [counts, trending, popularQueries] = await Promise.all([
+  fetchTaxonCounts(),
+  page === 1 ? fetchTrending(12) : Promise.resolve([]),
+  fetchPopularQueries(8),
+]);
 const categoryLinks = CATEGORIES.filter((c) => (counts.get(c) ?? 0) > 0).map((c) => ({
   name: c.name,
   href: taxonPath(c),
@@ -57,6 +61,8 @@ const title = page > 1 ? `Cuadros decorativos, página ${page} | ${SITE_NAME}` :
       initialPage={page}
       totalPages={listing.totalPages}
       categoryLinks={categoryLinks}
+      trending={trending}
+      popularQueries={popularQueries}
     />
   </main>
 </Layout>

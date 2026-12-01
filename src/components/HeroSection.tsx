@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useVoiceSearch } from '../hooks/useVoiceSearch';
+import type { SearchSource } from '../lib/insights';
 
 const PLACEHOLDER_TEXTS = [
   'algo colorido para mi sala...',
@@ -9,7 +10,8 @@ const PLACEHOLDER_TEXTS = [
   'un cuadro minimalista...',
 ];
 
-const CHIPS = [
+/** Chips por defecto mientras no haya suficientes búsquedas populares. */
+const DEFAULT_CHIPS = [
   { label: 'Minimalista' },
   { label: 'Naturaleza' },
   { label: 'Urbano' },
@@ -23,10 +25,16 @@ const CHIPS = [
 interface Props {
   searchValue: string;
   onSearchChange: (value: string) => void;
-  onSearch: (query: string) => void;
+  onSearch: (query: string, source?: SearchSource) => void;
+  /** Búsquedas populares; reemplazan los chips por defecto si hay al menos 4. */
+  popularQueries?: string[];
 }
 
-export default function HeroSection({ searchValue, onSearchChange, onSearch }: Props) {
+export default function HeroSection({ searchValue, onSearchChange, onSearch, popularQueries = [] }: Props) {
+  const chips =
+    popularQueries.length >= 4
+      ? popularQueries.slice(0, 8).map((q) => ({ label: q.charAt(0).toUpperCase() + q.slice(1) }))
+      : DEFAULT_CHIPS;
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
 
   useEffect(() => {
@@ -39,7 +47,7 @@ export default function HeroSection({ searchValue, onSearchChange, onSearch }: P
     onInterim: onSearchChange,
     onFinal: (text) => {
       onSearchChange(text);
-      onSearch(text);
+      onSearch(text, 'voice');
     },
   });
 
@@ -86,7 +94,7 @@ export default function HeroSection({ searchValue, onSearchChange, onSearch }: P
               type="text"
               value={searchValue}
               onChange={(e) => onSearchChange(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && onSearch(searchValue)}
+              onKeyDown={(e) => e.key === 'Enter' && onSearch(searchValue, 'text')}
               placeholder={`Buscar '${PLACEHOLDER_TEXTS[placeholderIndex]}'`}
               className="flex-1 px-3 py-4 bg-transparent text-sm md:text-base text-gray-900 placeholder-gray-400 focus:outline-none"
             />
@@ -117,10 +125,10 @@ export default function HeroSection({ searchValue, onSearchChange, onSearch }: P
         {/* Chips */}
         <div className="mt-2 overflow-x-auto scrollbar-hide">
           <div className="flex gap-2 justify-center flex-wrap">
-            {CHIPS.map((chip) => (
+            {chips.map((chip) => (
               <button
                 key={chip.label}
-                onClick={() => { onSearchChange(chip.label); onSearch(chip.label); }}
+                onClick={() => { onSearchChange(chip.label); onSearch(chip.label, 'chip'); }}
                 className="px-3 py-1.5 bg-white/80 border border-gray-100 hover:border-gray-300 hover:shadow-sm rounded-lg text-xs text-gray-600 whitespace-nowrap transition-all"
               >
                 {chip.label}

@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
 import { isFavorite, toggleFavorite } from '../lib/favorites';
+import { trackProductEvent } from '../lib/insights';
 
 interface Props {
   productId: number;
   className?: string;
+  size?: 'sm' | 'md';
 }
 
-export default function FavoriteButton({ productId, className = '' }: Props) {
+export default function FavoriteButton({ productId, className = '', size = 'sm' }: Props) {
   const [active, setActive] = useState(false);
 
   useEffect(() => {
@@ -26,6 +28,7 @@ export default function FavoriteButton({ productId, className = '' }: Props) {
     e.stopPropagation();
     const newState = toggleFavorite(productId);
     setActive(newState);
+    if (newState) trackProductEvent(productId, 'favorite');
   };
 
   return (
@@ -35,7 +38,7 @@ export default function FavoriteButton({ productId, className = '' }: Props) {
       title={active ? 'Quitar de favoritos' : 'Agregar a favoritos'}
     >
       <svg
-        className="w-5 h-5 drop-shadow-md"
+        className={`${size === 'md' ? 'w-6 h-6' : 'w-5 h-5'} drop-shadow-md`}
         fill={active ? 'currentColor' : 'none'}
         stroke="currentColor"
         strokeWidth="2"

@@ -2,7 +2,10 @@ import { useState, useEffect } from 'react';
 import HeroSection from './HeroSection';
 import ProductGrid from './ProductGrid';
 import SearchResults from './SearchResults';
+import ForYou from './ForYou';
+import ProductRow from './ProductRow';
 import type { Product } from '../types';
+import type { SearchSource } from '../lib/insights';
 
 export interface CategoryLink {
   name: string;
@@ -14,11 +17,16 @@ interface Props {
   initialPage: number;
   totalPages: number;
   categoryLinks: CategoryLink[];
+  /** Productos en tendencia (renderizados en el servidor). */
+  trending: Product[];
+  /** Búsquedas populares para los chips del buscador. */
+  popularQueries: string[];
 }
 
-export default function HomePage({ initialProducts, initialPage, totalPages, categoryLinks }: Props) {
+export default function HomePage({ initialProducts, initialPage, totalPages, categoryLinks, trending, popularQueries }: Props) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
+  const [searchSource, setSearchSource] = useState<SearchSource>('text');
 
   // Leer query de la URL al montar
   useEffect(() => {
@@ -73,12 +81,13 @@ export default function HomePage({ initialProducts, initialPage, totalPages, cat
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const handleSearch = (query: string) => {
+  const handleSearch = (query: string, source: SearchSource = 'text') => {
     if (!query.trim()) {
       setActiveSearch('');
       return;
     }
     const trimmed = query.trim();
+    setSearchSource(source);
     setActiveSearch(trimmed);
     window.history.pushState({}, '', `?q=${encodeURIComponent(trimmed)}`);
   };
@@ -96,11 +105,12 @@ export default function HomePage({ initialProducts, initialPage, totalPages, cat
           searchValue={searchQuery}
           onSearchChange={setSearchQuery}
           onSearch={handleSearch}
+          popularQueries={popularQueries}
         />
       )}
 
       {activeSearch ? (
-        <SearchResults query={activeSearch} onClear={handleClear} />
+        <SearchResults query={activeSearch} source={searchSource} onClear={handleClear} />
       ) : (
         <>
           {categoryLinks.length > 0 && (
@@ -119,6 +129,12 @@ export default function HomePage({ initialProducts, initialPage, totalPages, cat
                 ))}
               </ul>
             </nav>
+          )}
+          <ForYou />
+          {initialPage === 1 && trending.length >= 4 && (
+            <div className="px-3 mb-6">
+              <ProductRow title="Tendencias" subtitle="Lo más visto y pedido esta semana" products={trending} />
+            </div>
           )}
           <div className="px-3">
             <h2 className="text-lg font-semibold text-gray-900 mb-3">Inspiración del día</h2>

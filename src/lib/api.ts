@@ -102,3 +102,22 @@ export function parsePage(url: URL): number | null {
   const n = Number(raw);
   return n >= 1 ? n : null;
 }
+
+/** Productos en tendencia (vacío si la API falla o no hay datos). */
+export async function fetchTrending(limit = 12): Promise<Product[]> {
+  try {
+    return await getJson<Product[]>(`/api/insights/trending?limit=${limit}`);
+  } catch {
+    return [];
+  }
+}
+
+/** Búsquedas populares recientes (solo el texto). */
+export async function fetchPopularQueries(limit = 8): Promise<string[]> {
+  try {
+    const rows = await getJson<{ query: string }[]>(`/api/insights/popular-queries?limit=${limit}`);
+    return rows.map((r) => r.query);
+  } catch {
+    return [];
+  }
+}

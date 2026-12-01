@@ -3,6 +3,8 @@ import { API_URL } from '../config';
 import type { Product } from '../types';
 import { productAlt, productPath } from '../lib/seo';
 import { cld, cldSrcSet, mainImage } from '../lib/images';
+import { getVisitorId, trackProductEvent, type SearchSource } from '../lib/insights';
+import ProductRow from './ProductRow';
 
 interface BentoItem {
   gridClasses: string;
@@ -24,78 +26,81 @@ const BENTO_PATTERN: BentoItem[] = [
 ];
 
 const SKELETON_COUNT = 12;
+const PAGE_LIMIT = 20;
 
-function getLimit() {
-  if (typeof window === 'undefined') return 20;
-  return window.innerWidth < 768 ? 8 : 20;
+interface SearchResponse {
+  data: Product[];
+  total: number;
+  suggestions: Product[];
 }
 
 interface Props {
   query: string;
+  source: SearchSource;
   onClear: () => void;
 }
 
-export default function SearchResults({ query, onClear }: Props) {
+function searchUrl(query: string, offset: number, source: SearchSource) {
+  const qs = new URLSearchParams({ q: query, limit: String(PAGE_LIMIT), offset: String(offset), source });
+  const visitorId = getVisitorId();
+  if (visitorId) qs.set('visitorId', visitorId);
+  return `${API_URL}/api/search?${qs}`;
+}
+
+export default function SearchResults({ query, source, onClear }: Props) {
   const [results, setResults] = useState<Product[]>([]);
+  const [total, setTotal] = useState(0);
+  const [suggestions, setSuggestions] = useState<Product[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [error, setError] = useState(false);
   const loadingRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const limitRef = useRef(getLimit());
+  const hasMore = results.length < total;
 
   // Carga inicial
   useEffect(() => {
     setInitialLoading(true);
     setResults([]);
-    setHasMore(true);
-
+    setTotal(0);
+    setSuggestions([]);
+    setError(false);
     const controller = new AbortController();
 
-    const search = async () => {
+    (async () => {
       try {
-        const res = await fetch(
-          `${API_URL}/api/products/search?q=${encodeURIComponent(query)}&limit=${limitRef.current}&offset=0`,
-          { signal: controller.signal },
-        );
-        if (res.ok) {
-          const data: Product[] = await res.json();
-          setResults(data);
-          if (data.length < limitRef.current) setHasMore(false);
-        }
+        const res = await fetch(searchUrl(query, 0, source), { signal: controller.signal });
+        if (!res.ok) throw new Error(String(res.status));
+        const json: SearchResponse = await res.json();
+        setResults(json.data);
+        setTotal(json.total);
+        setSuggestions(json.suggestions);
       } catch (err: any) {
-        if (err.name !== 'AbortError') console.error('Search error:', err);
+        if (err.name === 'AbortError') return;
+        console.error('Search error:', err);
+        setError(true);
       } finally {
-        setInitialLoading(false);
+        if (!controller.signal.aborted) setInitialLoading(false);
       }
-    };
+    })();
 
-    search();
     return () => controller.abort();
-  }, [query]);
+  }, [query, source]);
 
-  // Scroll infinito — usa offset, el backend cachea el embedding
+  // Scroll infinito: el backend guarda el ranking de la búsqueda unos minutos
   const fetchMore = useCallback(async () => {
     if (loadingRef.current) return;
     loadingRef.current = true;
     setLoading(true);
-
-    const offset = results.length;
-
     try {
-      const res = await fetch(
-        `${API_URL}/api/products/search?q=${encodeURIComponent(query)}&limit=${limitRef.current}&offset=${offset}`,
-      );
+      const res = await fetch(searchUrl(query, results.length, source));
       if (res.ok) {
-        const data: Product[] = await res.json();
-        if (data.length === 0) {
-          setHasMore(false);
-        } else {
-          setResults((prev) => [...prev, ...data]);
-          if (data.length < limitRef.current) setHasMore(false);
-        }
-      } else {
-        setHasMore(false);
+        const json: SearchResponse = await res.json();
+        setResults((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...json.data.filter((p) => !seen.has(p.id))];
+        });
+        if (json.data.length === 0) setTotal(results.length);
       }
     } catch (err) {
       console.error('Error fetching more:', err);
@@ -103,22 +108,17 @@ export default function SearchResults({ query, onClear }: Props) {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [query, results.length]);
+  }, [query, source, results.length]);
 
-  // IntersectionObserver
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
-
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && !loadingRef.current && hasMore && !initialLoading) {
-          fetchMore();
-        }
+        if (entries[0].isIntersecting && !loadingRef.current && hasMore && !initialLoading) fetchMore();
       },
       { rootMargin: '300px' },
     );
-
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [fetchMore, hasMore, initialLoading]);
@@ -130,6 +130,7 @@ export default function SearchResults({ query, onClear }: Props) {
         <div className="flex items-center gap-3">
           <button
             onClick={onClear}
+            aria-label="Cerrar búsqueda"
             className="p-2 rounded-xl text-gray-600 hover:bg-gray-100 transition-colors"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -140,8 +141,10 @@ export default function SearchResults({ query, onClear }: Props) {
             Resultados para <span className="font-medium text-gray-900">"{query}"</span>
           </p>
         </div>
-        {!initialLoading && (
-          <span className="text-xs text-gray-400">{results.length} resultados</span>
+        {!initialLoading && total > 0 && (
+          <span className="text-xs text-gray-400">
+            {total} {total === 1 ? 'resultado' : 'resultados'}
+          </span>
         )}
       </div>
 
@@ -160,6 +163,25 @@ export default function SearchResults({ query, onClear }: Props) {
         </div>
       )}
 
+      {/* Sin resultados */}
+      {!initialLoading && results.length === 0 && (
+        <div className="py-8">
+          <div className="text-center">
+            <p className="text-base font-medium text-gray-900">
+              {error ? 'No pudimos completar la búsqueda' : `No encontramos cuadros para "${query}"`}
+            </p>
+            <p className="mt-1 text-sm text-gray-500">
+              {error ? 'Intenta de nuevo en unos segundos.' : 'Prueba con otras palabras, un color, un estilo o el lugar donde lo vas a colgar.'}
+            </p>
+          </div>
+          {suggestions.length > 0 && (
+            <div className="mt-8">
+              <ProductRow title="Quizás te gusten" products={suggestions} />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Resultados */}
       {!initialLoading && results.length > 0 && (
         <div
@@ -169,20 +191,21 @@ export default function SearchResults({ query, onClear }: Props) {
           {results.map((product, index) => {
             const item = BENTO_PATTERN[index % BENTO_PATTERN.length];
             const image = mainImage(product.gallery);
-
             return (
               <a
                 key={product.id}
                 href={productPath(product)}
                 data-astro-reload
-                className={`group relative block rounded-xl overflow-hidden ${item.gridClasses}`}
+                onClick={() => trackProductEvent(product.id, 'search_click', query)}
+                className={`group relative block rounded-xl overflow-hidden bg-gray-200 ${item.gridClasses}`}
               >
                 <img
                   src={cld(image, 480)}
-                srcSet={cldSrcSet(image, 960)}
-                sizes="(min-width: 768px) 25vw, 50vw"
+                  srcSet={cldSrcSet(image, 960)}
+                  sizes="(min-width: 768px) 25vw, 50vw"
                   alt={productAlt(product)}
-                  loading="lazy"
+                  loading={index < 4 ? 'eager' : 'lazy'}
+                  decoding="async"
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                   style={{ viewTransitionName: `product-${product.id}` }}
                 />
